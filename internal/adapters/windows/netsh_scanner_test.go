@@ -16,17 +16,17 @@ const sampleNetshInterfaces = `
 
 const sampleNetshNetworks = `
 SSID 1 : Home5G
-    BSSID 1                 : e4:fa:c4:0e:d7:94
+    BSSID 1                 : 02:00:00:00:00:01
          Signal             : 90%
          Channel            : 157
 
 SSID 2 : Neighbor5G
-    BSSID 1                 : aa:bb:cc:dd:ee:01
+    BSSID 1                 : 02:00:00:00:00:02
          Signal             : 64%
          Channel            : 44
 
 SSID 3 : Vecino2G
-    BSSID 1                 : aa:bb:cc:dd:ee:02
+    BSSID 1                 : 02:00:00:00:00:03
          Señal              : 72%
          Canal              : 7
 `

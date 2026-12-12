@@ -4,7 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"runtime"
@@ -28,11 +28,17 @@ func main() {
 	watch := flag.Bool("watch", false, "Ejecuta monitoreo activo / poller periodico automatico")
 	intervalFlag := flag.String("interval", "", "Sobrescribe watch.interval (ej. 5m, 30m, 1h)")
 	maxRuns := flag.Int("max-runs", 0, "Numero maximo de ciclos en modo --watch (0 = infinito)")
+	logFormat := flag.String("log-format", "text", "Formato de logs estructurados: text o json")
+	logLevel := flag.String("log-level", "info", "Nivel de logs: debug, info, warn, error")
 	flag.Parse()
+
+	logger := newLogger(*logFormat, *logLevel)
+	slog.SetDefault(logger)
 
 	cfg, err := cfgadapter.LoadFile(*cfgPath)
 	if err != nil {
-		log.Fatalf("Error cargando configuracion: %v", err)
+		logger.Error("failed to load config", "path", *cfgPath, "err", err)
+		os.Exit(1)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -46,9 +52,10 @@ func main() {
 	if *scanOnly {
 		scan, s2, s5, err := svc.ScanOnly(ctx, cfg.Scanner.Candidates2G, cfg.Scanner.Candidates5G)
 		if err != nil {
-			log.Fatalf("Error escaneando Wi-Fi: %v", err)
+			logger.Error("wifi scan failed", "os", runtime.GOOS, "err", err)
+			os.Exit(1)
 		}
-		printScan(scan, s2, s5)
+		logScan(logger, scan, s2, s5)
 		return
 	}
 
@@ -65,43 +72,66 @@ func main() {
 		if *intervalFlag != "" {
 			d, err := time.ParseDuration(*intervalFlag)
 			if err != nil || d <= 0 {
-				log.Fatalf("Intervalo invalido %q: %v", *intervalFlag, err)
+				logger.Error("invalid watch interval", "interval", *intervalFlag, "err", err)
+				os.Exit(1)
 			}
 			interval = d
 		}
-		log.Printf("Modo watcher/poller activo: revisando cada %s (Ctrl+C para detener)", interval)
+		logger.Info("watcher started",
+			"interval", interval.String(),
+			"max_runs", *maxRuns,
+			"os", runtime.GOOS,
+			"dry_run", *dryRun,
+		)
 		w := optimizer.NewWatcher(svc, interval, *maxRuns, func(ev optimizer.PollEvent) {
-			fmt.Printf("\n[%s] === Ciclo #%d ===\n", ev.Timestamp.Format(time.RFC3339), ev.RunNumber)
+			cycleLog := logger.With("cycle", ev.RunNumber)
 			if ev.Err != nil {
-				log.Printf("ERROR en ciclo #%d: %v", ev.RunNumber, ev.Err)
+				cycleLog.Error("reconcile cycle failed", "err", ev.Err)
 				return
 			}
-			printReport(ev.Report, cfg)
+			logReport(cycleLog, ev.Report, cfg)
 		})
 		if err := w.Run(ctx, optsFn); err != nil && err != context.Canceled {
-			log.Fatalf("Watcher detenido con error: %v", err)
+			logger.Error("watcher terminated with error", "err", err)
+			os.Exit(1)
 		}
-		log.Println("Watcher detenido.")
+		logger.Info("watcher stopped")
 		return
 	}
 
 	opts, err := optsFn()
 	if err != nil {
-		log.Fatalf("ERROR leyendo clave: %v", err)
+		logger.Error("failed to read router password", "err", err)
+		os.Exit(1)
 	}
 	rep, err := svc.Reconcile(ctx, opts)
 	if err != nil {
-		log.Fatalf("ERROR: %v", err)
+		logger.Error("reconcile failed", "err", err)
+		os.Exit(1)
 	}
-	printReport(rep, cfg)
+	logReport(logger, rep, cfg)
 }
 
-func printScan(scan *wifi.ScanResult, s2, s5 []wifi.ChannelScore) {
-	fmt.Printf("=== Escaneo Wi-Fi (%s) ===\n", runtime.GOOS)
-	if scan.Current != nil {
-		fmt.Printf("  Red actual: %s | Canal %d (%d MHz) | Señal %d dBm\n",
-			scan.Current.Band, scan.Current.Channel, scan.Current.Width, scan.Current.Signal)
+func newLogger(format, levelStr string) *slog.Logger {
+	var lvl slog.Level
+	switch strings.ToLower(strings.TrimSpace(levelStr)) {
+	case "debug":
+		lvl = slog.LevelDebug
+	case "warn", "warning":
+		lvl = slog.LevelWarn
+	case "error":
+		lvl = slog.LevelError
+	default:
+		lvl = slog.LevelInfo
 	}
+	opts := &slog.HandlerOptions{Level: lvl}
+	if strings.EqualFold(strings.TrimSpace(format), "json") {
+		return slog.New(slog.NewJSONHandler(os.Stdout, opts))
+	}
+	return slog.New(slog.NewTextHandler(os.Stdout, opts))
+}
+
+func logScan(logger *slog.Logger, scan *wifi.ScanResult, s2, s5 []wifi.ChannelScore) {
 	n2, n5 := 0, 0
 	for _, n := range scan.Neighbors {
 		if n.Band == wifi.Band2G {
@@ -109,65 +139,92 @@ func printScan(scan *wifi.ScanResult, s2, s5 []wifi.ChannelScore) {
 		} else if n.Band == wifi.Band5G {
 			n5++
 		}
+		logger.Debug("neighbor wifi detected",
+			"band", string(n.Band),
+			"channel", n.Channel,
+			"width_mhz", n.Width,
+			"rssi_dbm", n.Signal,
+		)
 	}
-	fmt.Printf("  Redes vecinas detectadas: %d en 2.4 GHz, %d en 5 GHz\n", n2, n5)
-	for _, n := range scan.Neighbors {
-		sig := "N/A"
-		if n.Signal != 0 {
-			sig = fmt.Sprintf("%d dBm", n.Signal)
-		}
-		fmt.Printf("    - %-4s ch=%-3d width=%2dMHz rssi=%s\n", n.Band, n.Channel, n.Width, sig)
+
+	attrs := []any{
+		"os", runtime.GOOS,
+		"neighbors_2g", n2,
+		"neighbors_5g", n5,
+		"scores_2g", formatScores(s2),
+		"scores_5g", formatScores(s5),
 	}
-	if len(s2) > 0 {
-		fmt.Printf("  Puntajes 2.4 GHz (menor = mas limpio): %s\n", formatScores(s2))
+	if scan.Current != nil {
+		attrs = append(attrs,
+			"current_band", string(scan.Current.Band),
+			"current_channel", scan.Current.Channel,
+			"current_width_mhz", scan.Current.Width,
+			"current_rssi_dbm", scan.Current.Signal,
+		)
 	}
-	if len(s5) > 0 {
-		fmt.Printf("  Puntajes 5 GHz   (menor = mas limpio): %s\n", formatScores(s5))
-	}
+	logger.Info("wifi scan complete", attrs...)
 }
 
-func printReport(rep *ports.ReconcileReport, cfg *cfgadapter.FileConfig) {
+func logReport(logger *slog.Logger, rep *ports.ReconcileReport, cfg *cfgadapter.FileConfig) {
 	if rep.ScanWarning != "" {
-		fmt.Printf("Aviso: %s\n", rep.ScanWarning)
+		logger.Warn("wifi scan degraded", "reason", rep.ScanWarning)
 	}
 	if rep.Scan != nil {
 		s2 := wifi.Score2G(rep.Scan.Neighbors, cfg.Scanner.Candidates2G)
 		s5 := wifi.Score5G(rep.Scan.Neighbors, cfg.Scanner.Candidates5G)
-		printScan(rep.Scan, s2, s5)
+		logScan(logger, rep.Scan, s2, s5)
 	}
 	if st := rep.CurrentState; st != nil {
-		fmt.Println("\n=== Estado actual del Router ===")
-		fmt.Printf("  Modelo:    %s (fw %s)\n", st.Model, st.Firmware)
-		fmt.Printf("  WAN:       IP %s | GW %s | Enlace: %s\n", st.WANIP, st.WANGateway, st.WANLinkMode)
-		fmt.Printf("  Wi-Fi 2.4: enabled=%v ch=%d width=%s mode=%d power=%s ATF=%v\n",
-			st.WiFi2G.Enabled, st.WiFi2G.Channel, st.WiFi2G.Width, st.WiFi2G.Mode, st.WiFi2G.TxPower, st.WiFi2G.AirtimeFairness)
-		fmt.Printf("  Wi-Fi 5G:  enabled=%v ch=%d width=%s mode=%d power=%s MU-MIMO=%v ATF=%v\n",
-			st.WiFi5G.Enabled, st.WiFi5G.Channel, st.WiFi5G.Width, st.WiFi5G.Mode, st.WiFi5G.TxPower, st.WiFi5G.MUMIMO, st.WiFi5G.AirtimeFairness)
-		fmt.Printf("  DHCP:      lease=%d min | DNS=%s, %s\n", st.DHCP.LeaseMinutes, st.DHCP.DNSPrimary, st.DHCP.DNSSecondary)
-		fmt.Printf("  Red:       IGMP_Snooping=%v | HW_NAT=%v | QoS=%v\n", st.Network.IGMPSnooping, st.Network.HWNAT, st.Network.QoSEnabled)
+		logger.Info("router state",
+			"model", st.Model,
+			"firmware", st.Firmware,
+			"wan_ip", st.WANIP,
+			"wan_gateway", st.WANGateway,
+			"wan_link", st.WANLinkMode.String(),
+			"wifi_2g_ch", st.WiFi2G.Channel,
+			"wifi_2g_width", st.WiFi2G.Width.String(),
+			"wifi_2g_atf", st.WiFi2G.AirtimeFairness,
+			"wifi_5g_ch", st.WiFi5G.Channel,
+			"wifi_5g_width", st.WiFi5G.Width.String(),
+			"wifi_5g_mumimo", st.WiFi5G.MUMIMO,
+			"wifi_5g_atf", st.WiFi5G.AirtimeFairness,
+			"dhcp_lease_min", st.DHCP.LeaseMinutes,
+			"igmp_snooping", st.Network.IGMPSnooping,
+			"hw_nat", st.Network.HWNAT,
+			"qos", st.Network.QoSEnabled,
+		)
 	}
 	if rep.StatusOnly {
 		return
 	}
 	if rep.Decision2G != nil && rep.Decision2G.Switched {
-		fmt.Printf("\n[Auto-2.4G] Mejor canal detectado: ch %d (score %.2f vs actual ch %d score %.2f)\n",
-			rep.Decision2G.ChosenChannel, rep.Decision2G.BestScore, rep.Decision2G.CurrentChannel, rep.Decision2G.CurrentScore)
+		logger.Info("auto channel decision",
+			"band", "2.4GHz",
+			"from_channel", rep.Decision2G.CurrentChannel,
+			"to_channel", rep.Decision2G.ChosenChannel,
+			"from_score", rep.Decision2G.CurrentScore,
+			"to_score", rep.Decision2G.BestScore,
+		)
 	}
 	if rep.Decision5G != nil && rep.Decision5G.Switched {
-		fmt.Printf("[Auto-5G]   Mejor canal detectado: ch %d (score %.2f vs actual ch %d score %.2f)\n",
-			rep.Decision5G.ChosenChannel, rep.Decision5G.BestScore, rep.Decision5G.CurrentChannel, rep.Decision5G.CurrentScore)
+		logger.Info("auto channel decision",
+			"band", "5GHz",
+			"from_channel", rep.Decision5G.CurrentChannel,
+			"to_channel", rep.Decision5G.ChosenChannel,
+			"from_score", rep.Decision5G.CurrentScore,
+			"to_score", rep.Decision5G.BestScore,
+		)
 	}
 
-	fmt.Println("\n=== Plan de cambios ===")
 	if len(rep.Planned) == 0 {
-		fmt.Println("  Sin cambios necesarios: el router ya coincide con el YAML y los canales mas limpios.")
+		logger.Info("reconcile complete", "changes", 0, "status", "in_sync")
 		return
 	}
 	for _, ch := range rep.Planned {
 		if rep.DryRun {
-			fmt.Printf("  [DRY-RUN] Aplicaria: %s\n", ch.Description)
+			logger.Info("planned change", "dry_run", true, "kind", string(ch.Kind), "detail", ch.Description)
 		} else {
-			fmt.Printf("  Aplicado: %s [OK]\n", ch.Description)
+			logger.Info("applied change", "kind", string(ch.Kind), "detail", ch.Description)
 		}
 	}
 }
