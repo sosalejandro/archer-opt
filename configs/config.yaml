@@ -1,0 +1,48 @@
+router:
+  url: "http://192.168.0.1"
+  # Lee la clave directamente del archivo en memoria (nunca se imprime en logs).
+  # Si lo dejas vacio, usa la variable de entorno ROUTER_PASSWORD.
+  password_file: "/tmp/router.txt"
+  timeout: "10s"
+
+scanner:
+  # Escanea redes Wi-Fi vecinas desde macOS (system_profiler SPAirPortDataType)
+  # para detectar conflictos de canal y elegir automaticamente el menos congestionado.
+  enabled: true
+  auto_channel_2g: true
+  auto_channel_5g: true
+  # Diferencia minima de puntaje de interferencia para cambiar de canal (evita cambios innecesarios).
+  min_score_improvement: 2.0
+  # Canales candidatos (sin canales DFS en 5 GHz para evitar desconexiones por radar).
+  candidates_2g: [1, 6, 11]
+  candidates_5g: [36, 44, 149, 157]
+
+wifi_2g:
+  enabled: true
+  channel: 1
+  width: "20MHz"
+  mode: "gn"
+  tx_power: "high"
+  airtime_fairness: true
+
+wifi_5g:
+  enabled: true
+  channel: 157
+  width: "80MHz"
+  mode: "nac"
+  tx_power: "high"
+  mu_mimo: true
+  airtime_fairness: true
+
+dhcp:
+  lease_minutes: 1440
+  dns_primary: "8.8.8.8"
+  dns_secondary: "1.1.1.1"
+
+network:
+  igmp_snooping: true
+  hw_nat: true
+  qos_enabled: false
+
+watch:
+  interval: "30m"
