@@ -19,7 +19,10 @@ archer-opt/
 │   ├── application/optimizer/       # Casos de uso (ReconcileService)
 │   └── adapters/                    # Adaptadores concretos
 │       ├── config/                  # Adaptador YAML + lectura de clave por archivo/env
+│       ├── scanner/                 # Factory por build tags (darwin / linux / windows)
 │       ├── macos/                   # Adaptador macOS (system_profiler SPAirPortDataType)
+│       ├── linux/                   # Adaptador Linux (nmcli dev wifi list)
+│       ├── windows/                 # Adaptador Windows (netsh wlan EN/ES)
 │       └── tplink/                  # Adaptador HTTP GDPR (RSA PKCS#1 v1.5 + AES-128-CBC)
 └── Makefile
 ```

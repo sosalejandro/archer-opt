@@ -7,12 +7,13 @@ import (
 	"log"
 	"os"
 	"os/signal"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
 
 	cfgadapter "github.com/sosalejandro/archer-opt/internal/adapters/config"
-	"github.com/sosalejandro/archer-opt/internal/adapters/macos"
+	scannerfactory "github.com/sosalejandro/archer-opt/internal/adapters/scanner"
 	"github.com/sosalejandro/archer-opt/internal/adapters/tplink"
 	"github.com/sosalejandro/archer-opt/internal/application/optimizer"
 	"github.com/sosalejandro/archer-opt/internal/domain/wifi"
@@ -37,9 +38,9 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Hexagonal DI wiring: concrete adapters injected into application service via ports.
+	// Hexagonal DI wiring: OS-specific scanner adapter + TP-Link gateway injected via ports.
 	gateway := tplink.NewGDPRClient(cfg.Router.URL, cfg.TimeoutDuration())
-	scanner := macos.NewAirportScanner()
+	scanner := scannerfactory.NewDefault()
 	var svc ports.Reconciler = optimizer.NewService(gateway, scanner)
 
 	if *scanOnly {
@@ -96,7 +97,7 @@ func main() {
 }
 
 func printScan(scan *wifi.ScanResult, s2, s5 []wifi.ChannelScore) {
-	fmt.Println("=== Escaneo Wi-Fi (macOS) ===")
+	fmt.Printf("=== Escaneo Wi-Fi (%s) ===\n", runtime.GOOS)
 	if scan.Current != nil {
 		fmt.Printf("  Red actual: %s | Canal %d (%d MHz) | Señal %d dBm\n",
 			scan.Current.Band, scan.Current.Channel, scan.Current.Width, scan.Current.Signal)
