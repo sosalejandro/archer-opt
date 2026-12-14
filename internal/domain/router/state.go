@@ -176,6 +176,7 @@ type State struct {
 	WiFi5G      WLANConfig
 	DHCP        DHCPConfig
 	Network     NetworkConfig
+	NAT         NATConfig
 }
 
 // DesiredState represents the target configuration computed from YAML + spectrum analysis.
@@ -184,6 +185,7 @@ type DesiredState struct {
 	WiFi5G  WLANConfig
 	DHCP    DHCPConfig
 	Network NetworkConfig
+	NAT     DesiredNAT
 }
 
 // ChangeKind identifies which subsystem of the router a Change modifies.
@@ -193,6 +195,8 @@ const (
 	ChangeDHCP         ChangeKind = "dhcp"
 	ChangeIGMPSnooping ChangeKind = "igmp_snooping"
 	ChangeHWNAT        ChangeKind = "hw_nat"
+	ChangeALG          ChangeKind = "nat_alg"
+	ChangeUPnP         ChangeKind = "upnp"
 	ChangeQoS          ChangeKind = "qos"
 	ChangeWiFi2G       ChangeKind = "wifi_2g"
 	ChangeWiFi5G       ChangeKind = "wifi_5g"
@@ -205,4 +209,5 @@ type Change struct {
 	DHCP        *DHCPConfig
 	BoolValue   *bool
 	WLAN        *WLANConfig
+	ALG         map[ALGName]bool
 }

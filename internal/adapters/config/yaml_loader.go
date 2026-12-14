@@ -18,6 +18,8 @@ type FileConfig struct {
 	WiFi5G  WiFi5GSection  `yaml:"wifi_5g"`
 	DHCP    DHCPSection    `yaml:"dhcp"`
 	Network NetworkSection `yaml:"network"`
+	NAT     NATSection     `yaml:"nat"`
+	VPN     VPNSection     `yaml:"vpn"`
 	Watch   WatchSection   `yaml:"watch"`
 }
 
@@ -100,6 +102,9 @@ func ParseYAML(data []byte) (*FileConfig, error) {
 	if cfg.Watch.Interval == "" {
 		cfg.Watch.Interval = "30m"
 	}
+	if _, err := cfg.resolveDesired(); err != nil {
+		return nil, fmt.Errorf("invalid config: %w", err)
+	}
 	return cfg, nil
 }
 
@@ -139,39 +144,48 @@ func (c *FileConfig) ReadPassword() (string, error) {
 	return pwd, nil
 }
 
-// ToReconcileOptions maps infrastructure YAML config into the application port DTO.
-func (c *FileConfig) ToReconcileOptions(password string, dryRun, statusOnly bool) ports.ReconcileOptions {
-	return ports.ReconcileOptions{
-		Password: password,
-		Desired: router.DesiredState{
-			WiFi2G: router.WLANConfig{
-				Enabled:         c.WiFi2G.Enabled,
-				Channel:         c.WiFi2G.Channel,
-				Width:           router.ParseWidth(c.WiFi2G.Width),
-				Mode:            router.ParseMode2G(c.WiFi2G.Mode),
-				TxPower:         router.ParseTxPower(c.WiFi2G.TxPower),
-				AirtimeFairness: c.WiFi2G.AirtimeFairness,
-			},
-			WiFi5G: router.WLANConfig{
-				Enabled:         c.WiFi5G.Enabled,
-				Channel:         c.WiFi5G.Channel,
-				Width:           router.ParseWidth(c.WiFi5G.Width),
-				Mode:            router.ParseMode5G(c.WiFi5G.Mode),
-				TxPower:         router.ParseTxPower(c.WiFi5G.TxPower),
-				MUMIMO:          c.WiFi5G.MUMIMO,
-				AirtimeFairness: c.WiFi5G.AirtimeFairness,
-			},
-			DHCP: router.DHCPConfig{
-				LeaseMinutes: c.DHCP.LeaseMinutes,
-				DNSPrimary:   c.DHCP.DNSPrimary,
-				DNSSecondary: c.DHCP.DNSSecondary,
-			},
-			Network: router.NetworkConfig{
-				IGMPSnooping: c.Network.IGMPSnooping,
-				HWNAT:        c.Network.HWNAT,
-				QoSEnabled:   c.Network.QoSEnabled,
-			},
+// baseDesired maps the plain YAML sections into the domain desired state (no NAT or VPN merge).
+func (c *FileConfig) baseDesired() router.DesiredState {
+	return router.DesiredState{
+		WiFi2G: router.WLANConfig{
+			Enabled:         c.WiFi2G.Enabled,
+			Channel:         c.WiFi2G.Channel,
+			Width:           router.ParseWidth(c.WiFi2G.Width),
+			Mode:            router.ParseMode2G(c.WiFi2G.Mode),
+			TxPower:         router.ParseTxPower(c.WiFi2G.TxPower),
+			AirtimeFairness: c.WiFi2G.AirtimeFairness,
 		},
+		WiFi5G: router.WLANConfig{
+			Enabled:         c.WiFi5G.Enabled,
+			Channel:         c.WiFi5G.Channel,
+			Width:           router.ParseWidth(c.WiFi5G.Width),
+			Mode:            router.ParseMode5G(c.WiFi5G.Mode),
+			TxPower:         router.ParseTxPower(c.WiFi5G.TxPower),
+			MUMIMO:          c.WiFi5G.MUMIMO,
+			AirtimeFairness: c.WiFi5G.AirtimeFairness,
+		},
+		DHCP: router.DHCPConfig{
+			LeaseMinutes: c.DHCP.LeaseMinutes,
+			DNSPrimary:   c.DHCP.DNSPrimary,
+			DNSSecondary: c.DHCP.DNSSecondary,
+		},
+		Network: router.NetworkConfig{
+			IGMPSnooping: c.Network.IGMPSnooping,
+			HWNAT:        c.Network.HWNAT,
+			QoSEnabled:   c.Network.QoSEnabled,
+		},
+	}
+}
+
+// ToReconcileOptions maps infrastructure YAML config into the application port DTO.
+func (c *FileConfig) ToReconcileOptions(password string, dryRun, statusOnly bool) (ports.ReconcileOptions, error) {
+	desired, err := c.resolveDesired()
+	if err != nil {
+		return ports.ReconcileOptions{}, err
+	}
+	return ports.ReconcileOptions{
+		Password:            password,
+		Desired:             desired,
 		ScanEnabled:         c.Scanner.Enabled,
 		AutoChannel2G:       c.Scanner.AutoChannel2G,
 		AutoChannel5G:       c.Scanner.AutoChannel5G,
@@ -180,5 +194,5 @@ func (c *FileConfig) ToReconcileOptions(password string, dryRun, statusOnly bool
 		Candidates5G:        c.Scanner.Candidates5G,
 		DryRun:              dryRun,
 		StatusOnly:          statusOnly,
-	}
+	}, nil
 }

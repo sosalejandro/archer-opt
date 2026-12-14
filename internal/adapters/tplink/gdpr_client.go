@@ -243,6 +243,8 @@ func (c *GDPRClient) ReadState(ctx context.Context) (*router.State, error) {
 		"57|1,0,0", // HW_NAT
 		"60|1,0,0", // ETHERNET_INFO
 		"90|1,0,0", // IGMP_SNOOPING
+		blockALG,
+		blockUPnP,
 	})
 	if err != nil {
 		return nil, err
@@ -281,6 +283,7 @@ func (c *GDPRClient) ReadState(ctx context.Context) (*router.State, error) {
 			HWNAT:        atoi(blocks["57|1,0,0"], "enable") == 1,
 			QoSEnabled:   atoi(blocks["56|1,0,0"], "enable") == 1,
 		},
+		NAT: parseNAT(blocks),
 	}, nil
 }
 
@@ -315,6 +318,10 @@ func serializeChange(ch router.Change) (string, error) {
 			return "", fmt.Errorf("missing QoS bool value")
 		}
 		return fmt.Sprintf("id 56|1,0,0\r\nenable %d\r\n", boolInt(*ch.BoolValue)), nil
+	case router.ChangeALG:
+		return serializeALG(ch)
+	case router.ChangeUPnP:
+		return serializeUPnP(ch)
 	case router.ChangeWiFi2G:
 		if ch.WLAN == nil {
 			return "", fmt.Errorf("missing WiFi 2.4G payload")

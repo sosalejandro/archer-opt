@@ -47,7 +47,10 @@ network:
 		t.Errorf("expected default 30m watch interval, got %s", cfg.WatchInterval())
 	}
 
-	opts := cfg.ToReconcileOptions("pw", true, false)
+	opts, err := cfg.ToReconcileOptions("pw", true, false)
+	if err != nil {
+		t.Fatalf("ToReconcileOptions: %v", err)
+	}
 	if opts.Desired.WiFi2G.Width != router.Width20MHz || opts.Desired.WiFi2G.Mode != router.Mode2GGN {
 		t.Errorf("unexpected 2.4G mapping: %+v", opts.Desired.WiFi2G)
 	}

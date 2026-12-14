@@ -64,7 +64,7 @@ func main() {
 		if err != nil {
 			return ports.ReconcileOptions{}, err
 		}
-		return cfg.ToReconcileOptions(pwd, *dryRun, *statusOnly), nil
+		return cfg.ToReconcileOptions(pwd, *dryRun, *statusOnly)
 	}
 
 	if *watch {
@@ -192,6 +192,8 @@ func logReport(logger *slog.Logger, rep *ports.ReconcileReport, cfg *cfgadapter.
 			"igmp_snooping", st.Network.IGMPSnooping,
 			"hw_nat", st.Network.HWNAT,
 			"qos", st.Network.QoSEnabled,
+			"upnp", st.NAT.UPnP,
+			"alg_enabled", st.NAT.EnabledALGs(),
 		)
 	}
 	if rep.StatusOnly {

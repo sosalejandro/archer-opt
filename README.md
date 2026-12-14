@@ -67,3 +67,12 @@ make build
 
 * **CI** (`.github/workflows/ci.yml`): en cada `push`/`PR` a `main`, corre `go vet`, `go test -race -cover` y compila binarios para `darwin/arm64`, `darwin/amd64`, `linux/amd64`, `linux/arm64` y `windows/amd64` (subidos como artifacts con SHA256).
 * **Release** (`.github/workflows/release.yml`): al publicar un tag `v*` (ej. `git tag v1.0.0 && git push --tags`), genera automáticamente un GitHub Release con todos los binarios multi-OS y `checksums.txt`.
+
+## Perfiles de VPN y NAT
+
+`archer-opt` puede ajustar el router para que un VPN funcione bien sin cambiar codigo:
+
+* `nat:` apaga UPnP y/o ALG concretos (`ftp h323 ipsec l2tp pptp rtsp sip tftp`).
+* `vpn.profiles` define perfiles con `requires` (`alg_disable`, `hw_nat`, `upnp`) y `vpn.enabled` elige cuales aplicar.
+* Todo es opcional: si no se declara, el router no se modifica. Valida con `--dry-run` antes de aplicar.
+* Perfiles incompatibles entre si (por ejemplo `hw_nat: true` y `hw_nat: false`) se rechazan al cargar el YAML.

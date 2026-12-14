@@ -46,3 +46,22 @@ network:
 
 watch:
   interval: "30m"
+
+# --- NAT helpers (opcional). Si se omite, el router no se toca. ---
+# nat:
+#   upnp: false                 # apagar UPnP (inutil detras de doble NAT)
+#   alg_disable: [h323, rtsp]   # ALG a apagar: ftp h323 ipsec l2tp pptp rtsp sip tftp
+
+# --- Perfiles de VPN (opcional). Anadir un VPN = anadir un bloque, sin tocar codigo. ---
+# Un perfil declara lo que el VPN necesita del router; los perfiles en `enabled`
+# se fusionan sobre la configuracion deseada (ganan sobre `network`/`nat`).
+# Dos perfiles habilitados que pidan valores opuestos para lo mismo dan error.
+# vpn:
+#   enabled: [fortinet]
+#   profiles:
+#     - name: fortinet
+#       requires:
+#         alg_disable: [ipsec, l2tp, pptp]
+#     - name: wireguard
+#       requires:
+#         hw_nat: false           # hipotesis a validar con medicion antes de adoptarla
