@@ -13,8 +13,10 @@ import (
 	"time"
 
 	cfgadapter "github.com/sosalejandro/archer-opt/internal/adapters/config"
+	"github.com/sosalejandro/archer-opt/internal/adapters/jsonl"
 	scannerfactory "github.com/sosalejandro/archer-opt/internal/adapters/scanner"
 	"github.com/sosalejandro/archer-opt/internal/adapters/tplink"
+	"github.com/sosalejandro/archer-opt/internal/application/monitor"
 	"github.com/sosalejandro/archer-opt/internal/application/optimizer"
 	"github.com/sosalejandro/archer-opt/internal/domain/wifi"
 	"github.com/sosalejandro/archer-opt/internal/ports"
@@ -28,6 +30,8 @@ func main() {
 	watch := flag.Bool("watch", false, "Ejecuta monitoreo activo / poller periodico automatico")
 	intervalFlag := flag.String("interval", "", "Sobrescribe watch.interval (ej. 5m, 30m, 1h)")
 	maxRuns := flag.Int("max-runs", 0, "Numero maximo de ciclos en modo --watch (0 = infinito)")
+	monitorMode := flag.Bool("monitor", false, "Muestrea contadores del router (uptime, WAN, clientes) a un archivo JSONL para diagnosticar caidas")
+	monitorOut := flag.String("monitor-out", "archer-opt-monitor.jsonl", "Archivo JSONL de salida del modo --monitor")
 	logFormat := flag.String("log-format", "text", "Formato de logs estructurados: text o json")
 	logLevel := flag.String("log-level", "info", "Nivel de logs: debug, info, warn, error")
 	flag.Parse()
@@ -48,6 +52,11 @@ func main() {
 	gateway := tplink.NewGDPRClient(cfg.Router.URL, cfg.TimeoutDuration())
 	scanner := scannerfactory.NewDefault()
 	var svc ports.Reconciler = optimizer.NewService(gateway, scanner)
+
+	if *monitorMode {
+		runMonitor(ctx, logger, cfg, gateway, *monitorOut, *intervalFlag, *maxRuns)
+		return
+	}
 
 	if *scanOnly {
 		scan, s2, s5, err := svc.ScanOnly(ctx, cfg.Scanner.Candidates2G, cfg.Scanner.Candidates5G)
@@ -194,6 +203,7 @@ func logReport(logger *slog.Logger, rep *ports.ReconcileReport, cfg *cfgadapter.
 			"qos", st.Network.QoSEnabled,
 			"upnp", st.NAT.UPnP,
 			"alg_enabled", st.NAT.EnabledALGs(),
+			"auto_update", st.AutoUpdate,
 		)
 	}
 	if rep.StatusOnly {
@@ -237,4 +247,36 @@ func formatScores(scores []wifi.ChannelScore) string {
 		parts[i] = fmt.Sprintf("ch%d=%.2f", s.Channel, s.Score)
 	}
 	return strings.Join(parts, ", ")
+}
+
+const defaultMonitorInterval = 15 * time.Second
+
+// runMonitor samples the router until interrupted (or maxRuns samples) and appends JSONL records to outPath.
+func runMonitor(ctx context.Context, logger *slog.Logger, cfg *cfgadapter.FileConfig, gw ports.TelemetryGateway, outPath, intervalStr string, maxRuns int) {
+	interval := defaultMonitorInterval
+	if intervalStr != "" {
+		d, err := time.ParseDuration(intervalStr)
+		if err != nil || d <= 0 {
+			logger.Error("invalid monitor interval", "interval", intervalStr, "err", err)
+			os.Exit(1)
+		}
+		interval = d
+	}
+	pwd, err := cfg.ReadPassword()
+	if err != nil {
+		logger.Error("failed to read router password", "err", err)
+		os.Exit(1)
+	}
+	sink, err := jsonl.NewSink(outPath)
+	if err != nil {
+		logger.Error("failed to open monitor output", "path", outPath, "err", err)
+		os.Exit(1)
+	}
+	defer sink.Close()
+	logger.Info("monitor started", "interval", interval.String(), "out", outPath, "max_runs", maxRuns)
+	if err := monitor.NewService(gw, sink, pwd).Run(ctx, interval, maxRuns); err != nil {
+		logger.Error("monitor terminated with error", "err", err)
+		os.Exit(1)
+	}
+	logger.Info("monitor stopped")
 }

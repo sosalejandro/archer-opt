@@ -177,6 +177,7 @@ type State struct {
 	DHCP        DHCPConfig
 	Network     NetworkConfig
 	NAT         NATConfig
+	AutoUpdate  bool
 }
 
 // DesiredState represents the target configuration computed from YAML + spectrum analysis.
@@ -186,6 +187,8 @@ type DesiredState struct {
 	DHCP    DHCPConfig
 	Network NetworkConfig
 	NAT     DesiredNAT
+	// AutoUpdate nil leaves the router's automatic firmware update untouched.
+	AutoUpdate *bool
 }
 
 // ChangeKind identifies which subsystem of the router a Change modifies.
@@ -197,6 +200,7 @@ const (
 	ChangeHWNAT        ChangeKind = "hw_nat"
 	ChangeALG          ChangeKind = "nat_alg"
 	ChangeUPnP         ChangeKind = "upnp"
+	ChangeAutoUpdate   ChangeKind = "auto_update"
 	ChangeQoS          ChangeKind = "qos"
 	ChangeWiFi2G       ChangeKind = "wifi_2g"
 	ChangeWiFi5G       ChangeKind = "wifi_5g"

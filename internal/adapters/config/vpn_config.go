@@ -13,6 +13,11 @@ type NATSection struct {
 	ALGDisable []string `yaml:"alg_disable"`
 }
 
+// MaintenanceSection holds router housekeeping toggles. Absent values leave the router untouched.
+type MaintenanceSection struct {
+	AutoFirmwareUpdate *bool `yaml:"auto_firmware_update"`
+}
+
 // VPNSection lists the user defined VPN profiles and which of them are enabled.
 type VPNSection struct {
 	Enabled  []string            `yaml:"enabled"`
@@ -77,6 +82,7 @@ func (c *FileConfig) resolveDesired() (router.DesiredState, error) {
 		return router.DesiredState{}, err
 	}
 	base.NAT = nat
+	base.AutoUpdate = c.Maintenance.AutoFirmwareUpdate
 
 	catalog, err := c.vpnCatalog()
 	if err != nil {

@@ -9,8 +9,9 @@ import (
 )
 
 const (
-	blockALG  = "17|1,0,0" // NAT helpers
-	blockUPnP = "19|1,0,0" // IGD / UPnP
+	blockALG        = "17|1,0,0"  // NAT helpers
+	blockUPnP       = "19|1,0,0"  // IGD / UPnP
+	blockAutoUpdate = "120|1,0,0" // automatic firmware update
 )
 
 // algField maps a domain ALG to the router field that toggles it.
@@ -69,4 +70,15 @@ func serializeUPnP(ch router.Change) (string, error) {
 		return "", fmt.Errorf("missing UPnP bool value")
 	}
 	return fmt.Sprintf("id %s\r\nigdEnable %d\r\n", blockUPnP, boolInt(*ch.BoolValue)), nil
+}
+
+func parseAutoUpdate(blocks map[string]map[string]string) bool {
+	return blocks[blockAutoUpdate]["enable"] == "1"
+}
+
+func serializeAutoUpdate(ch router.Change) (string, error) {
+	if ch.BoolValue == nil {
+		return "", fmt.Errorf("missing auto update bool value")
+	}
+	return fmt.Sprintf("id %s\r\nenable %d\r\n", blockAutoUpdate, boolInt(*ch.BoolValue)), nil
 }

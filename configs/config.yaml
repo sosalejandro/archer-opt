@@ -65,3 +65,7 @@ watch:
 #     - name: wireguard
 #       requires:
 #         hw_nat: false           # hipotesis a validar con medicion antes de adoptarla
+
+# Tareas de mantenimiento. Omitir la seccion deja el router sin tocar.
+# maintenance:
+#   auto_firmware_update: false

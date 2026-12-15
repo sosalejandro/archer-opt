@@ -43,6 +43,7 @@ func PlanChanges(current State, desired DesiredState) []Change {
 
 	// 3b. NAT helpers (ALG) and UPnP, only when declared
 	changes = append(changes, planNAT(current.NAT, desired.NAT)...)
+	changes = append(changes, planAutoUpdate(current.AutoUpdate, desired.AutoUpdate)...)
 
 	// 4. QoS
 	if current.Network.QoSEnabled != desired.Network.QoSEnabled {

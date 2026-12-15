@@ -76,3 +76,25 @@ func TestParseYAML_RejectsInvalidVPNConfig(t *testing.T) {
 		})
 	}
 }
+
+func TestMaintenance_AutoFirmwareUpdate(t *testing.T) {
+	cfg, err := cfgadapter.ParseYAML([]byte("maintenance:\n  auto_firmware_update: false\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts, err := cfg.ToReconcileOptions("pw", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.Desired.AutoUpdate == nil || *opts.Desired.AutoUpdate {
+		t.Error("auto_firmware_update:false must produce a desired value of false")
+	}
+	cfg, err = cfgadapter.ParseYAML([]byte("network:\n  hw_nat: true\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts, _ = cfg.ToReconcileOptions("pw", true, false)
+	if opts.Desired.AutoUpdate != nil {
+		t.Error("an undeclared maintenance section must leave auto update untouched")
+	}
+}

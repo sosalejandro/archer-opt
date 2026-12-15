@@ -59,6 +59,10 @@ make build
 # Modo watcher con intervalo y limite de ciclos personalizado
 ./bin/archer-opt --watch --interval 10m --max-runs 5
 
+# Modo monitor: registra contadores del router (uptime, WAN, clientes) en un JSONL
+# para diagnosticar caidas. Registra tambien cuando el router deja de responder.
+./bin/archer-opt --monitor --interval 15s --monitor-out router-monitor.jsonl
+
 # Solo escanear redes vecinas
 ./bin/archer-opt --scan-only
 ```
@@ -76,3 +80,21 @@ make build
 * `vpn.profiles` define perfiles con `requires` (`alg_disable`, `hw_nat`, `upnp`) y `vpn.enabled` elige cuales aplicar.
 * Todo es opcional: si no se declara, el router no se modifica. Valida con `--dry-run` antes de aplicar.
 * Perfiles incompatibles entre si (por ejemplo `hw_nat: true` y `hw_nat: false`) se rechazan al cargar el YAML.
+
+## Monitor de diagnostico (`--monitor`)
+
+Cada muestra es una linea JSON con: `ok`, `error`, `uptime_ticks`, `wan_up`, contadores `in_octets`/`out_octets`,
+tasas `in_bytes_per_s`/`out_bytes_per_s` calculadas entre muestras, `client_count` y `events`.
+La lista de clientes solo se incluye en la primera muestra y cuando cambia.
+
+Eventos: `reboot` (el contador de uptime bajo), `wan_down`, `wan_up`, `clients_changed`,
+`router_unresponsive` (la API del router dejo de contestar) y `router_recovered`.
+
+`uptime_ticks` no son segundos: el Archer C64 lo avanza ~60 veces por segundo; solo sirve para detectar reinicios.
+
+## Mantenimiento del router
+
+```yaml
+maintenance:
+  auto_firmware_update: false   # omitir la seccion deja el valor del router sin tocar
+```

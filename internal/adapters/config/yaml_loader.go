@@ -12,15 +12,16 @@ import (
 )
 
 type FileConfig struct {
-	Router  RouterSection  `yaml:"router"`
-	Scanner ScannerSection `yaml:"scanner"`
-	WiFi2G  WiFi2GSection  `yaml:"wifi_2g"`
-	WiFi5G  WiFi5GSection  `yaml:"wifi_5g"`
-	DHCP    DHCPSection    `yaml:"dhcp"`
-	Network NetworkSection `yaml:"network"`
-	NAT     NATSection     `yaml:"nat"`
-	VPN     VPNSection     `yaml:"vpn"`
-	Watch   WatchSection   `yaml:"watch"`
+	Router      RouterSection      `yaml:"router"`
+	Scanner     ScannerSection     `yaml:"scanner"`
+	WiFi2G      WiFi2GSection      `yaml:"wifi_2g"`
+	WiFi5G      WiFi5GSection      `yaml:"wifi_5g"`
+	DHCP        DHCPSection        `yaml:"dhcp"`
+	Network     NetworkSection     `yaml:"network"`
+	NAT         NATSection         `yaml:"nat"`
+	VPN         VPNSection         `yaml:"vpn"`
+	Maintenance MaintenanceSection `yaml:"maintenance"`
+	Watch       WatchSection       `yaml:"watch"`
 }
 
 type RouterSection struct {

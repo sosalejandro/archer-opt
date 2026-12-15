@@ -57,3 +57,25 @@ func TestParseNAT(t *testing.T) {
 		t.Error("ALG the router did not report must be absent, not false")
 	}
 }
+
+func TestSerializeChange_AutoUpdate(t *testing.T) {
+	off := false
+	got, err := serializeChange(router.Change{Kind: router.ChangeAutoUpdate, BoolValue: &off})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "id 120|1,0,0\r\nenable 0\r\n"; got != want {
+		t.Errorf("got %q; want %q", got, want)
+	}
+	if _, err := serializeChange(router.Change{Kind: router.ChangeAutoUpdate}); err == nil {
+		t.Error("expected error when the bool value is missing")
+	}
+}
+
+func TestParseAutoUpdate(t *testing.T) {
+	on := map[string]map[string]string{blockAutoUpdate: {"enable": "1"}}
+	off := map[string]map[string]string{blockAutoUpdate: {"enable": "0"}}
+	if !parseAutoUpdate(on) || parseAutoUpdate(off) || parseAutoUpdate(nil) {
+		t.Error("parseAutoUpdate must report enable==1 only")
+	}
+}
